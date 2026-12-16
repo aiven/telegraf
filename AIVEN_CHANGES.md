@@ -35,6 +35,19 @@
 * 2022-01-21
   * added aggregated IOPerf Stats ( probably upstreamable )
 
+### StatsD
+
+* 2026-12-16
+  * gather cached metrics on shutdown so the final output flush includes
+    counters received since the last collection interval
+  * with `float_counters = true`, convert counters to floats only in the
+    gathered copy, so retained counters stay integers; converting the cache
+    in place made the next counter update or gather panic when
+    `delete_counters = false` (the shutdown gather would hit this on every
+    stop), and with `enable_aggregation_temporality = true` the
+    `start_time` string made the conversion itself panic ( probably
+    upstreamable )
+
 ### Zookeeper
 
 * 2026-06-25
