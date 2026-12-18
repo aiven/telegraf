@@ -395,16 +395,18 @@ func (s *Statsd) Gather(acc telegraf.Accumulator) error {
 	}
 
 	for _, m := range s.counters {
-		if s.EnableAggregationTemporality && m.fields != nil {
-			m.fields["start_time"] = s.lastGatherTime.Format(time.RFC3339)
-		}
-
+		fields := m.fields
 		if s.FloatCounters {
-			for key := range m.fields {
-				m.fields[key] = float64(m.fields[key].(int64))
+			// Retained counters must stay integers for the next gather.
+			fields = make(map[string]interface{}, len(m.fields))
+			for key, value := range m.fields {
+				fields[key] = float64(value.(int64))
 			}
 		}
-		acc.AddCounter(m.name, m.fields, m.tags, now)
+		if s.EnableAggregationTemporality && fields != nil {
+			fields["start_time"] = s.lastGatherTime.Format(time.RFC3339)
+		}
+		acc.AddCounter(m.name, fields, m.tags, now)
 	}
 	if s.DeleteCounters {
 		s.counters = make(map[string]cachedcounter)
@@ -470,6 +472,11 @@ func (s *Statsd) Stop() {
 	close(s.in)
 	s.Log.Infof("Stopped listener service on %q", s.ServiceAddress)
 	s.Unlock()
+
+	// Publish metrics cached since the last gather before the agent flushes outputs.
+	if err := s.Gather(s.acc); err != nil {
+		s.acc.AddError(err)
+	}
 }
 
 // tcpListen() starts listening for TCP packets on the configured port.

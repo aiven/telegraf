@@ -2112,6 +2112,43 @@ func TestParse_Counters_Delete(t *testing.T) {
 	require.Error(t, testValidateCounter("total_users", 100, s.counters), "total_users_counter metric should have been deleted")
 }
 
+func TestStopGathersPendingCounters(t *testing.T) {
+	s := newTestStatsd()
+	s.DeleteCounters = true
+	acc := &testutil.Accumulator{}
+	s.acc = acc
+	parser, err := s.newGraphiteParser()
+	require.NoError(t, err)
+
+	require.NoError(t, s.parseStatsdLine(parser, "requests:2|c"))
+	require.NoError(t, s.Gather(acc))
+	acc.ClearMetrics()
+
+	require.NoError(t, s.parseStatsdLine(parser, "requests:1|c"))
+	s.Stop()
+
+	require.Len(t, acc.Metrics, 1)
+	acc.AssertContainsFields(t, "requests", map[string]interface{}{"value": int64(1)})
+}
+
+func TestStopGathersRetainedFloatCounter(t *testing.T) {
+	s := newTestStatsd()
+	s.FloatCounters = true
+	s.DeleteCounters = false
+	acc := &testutil.Accumulator{}
+	s.acc = acc
+	parser, err := s.newGraphiteParser()
+	require.NoError(t, err)
+
+	require.NoError(t, s.parseStatsdLine(parser, "requests:2|c"))
+	require.NoError(t, s.Gather(acc))
+	acc.ClearMetrics()
+	s.Stop()
+
+	require.Len(t, acc.Metrics, 1)
+	acc.AssertContainsFields(t, "requests", map[string]interface{}{"value": 2.0})
+}
+
 func TestParseKeyValue(t *testing.T) {
 	k, v := parseKeyValue("foo=bar")
 	require.Equalf(t, "foo", k, "Expected %s, got %s", "foo", k)
